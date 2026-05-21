@@ -47,22 +47,25 @@ ELEMENT is a dom list."
        (member (dom-attr element 'type) feed-discovery-mime-types)
        (dom-attr element 'href)))
 
-(defun feed-discovery--find-base-url (dom)
+(defun feed-discovery--find-base-url (dom base)
   "Find base url from DOM."
-  (-some--> dom
-    (dom-by-tag it 'base)
-    (prog1 it (cl-assert (= 1 (length it))))
-    (car it)
-    (dom-attr it 'href)))
+  (or
+   (-some--> dom
+     (dom-by-tag it 'base)
+     (prog1 it (cl-assert (= 1 (length it))))
+     (car it)
+     (dom-attr it 'href)
+     (url-expand-file-name it base))
+   base))
 
-(defun feed-discovery--discover-feeds-in-region (start end &optional base)
+(defun feed-discovery--discover-feeds-in-region (start end base)
   "Discover feeds from html in a region of current buffer.
 START and END are the range of the region.
 BASE is a base url."
   (let* ((dom
           ;; NOTE: no libxml version is needed?
           (libxml-parse-html-region start end))
-         (base-url (or base (feed-discovery--find-base-url dom))))
+         (base-url (feed-discovery--find-base-url dom base)))
     (-some--> dom
       ;; Do not filter by head element because the link elements are placed
       ;; in body element on some pages,
@@ -71,7 +74,7 @@ BASE is a base url."
       (dom-by-tag it 'link)
       (-filter #'feed-discovery--feed-link-p it)
       (--map (dom-attr it 'href) it)
-      (--map (if base-url (url-expand-file-name it base-url) it) it))))
+      (--map (url-expand-file-name it base-url) it))))
 
 (defun feed-discovery-discover-feeds (url)
   "Discover feeds from URL."
